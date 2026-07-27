@@ -2,7 +2,7 @@
 
 import React, { memo } from 'react';
 import { Handle, Position, NodeProps } from '@xyflow/react';
-import { Sparkles, Split, Wrench, UserCheck, Flag } from 'lucide-react';
+import { Sparkles, Split, Wrench, UserCheck, Flag, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
 import { CustomNodeData, NodeType } from '@/types/schema';
 
 const NODE_META: Record<NodeType, { label: string; icon: React.ElementType; gradient: string; border: string; badge: string }> = {
@@ -37,16 +37,32 @@ const NODE_META: Record<NodeType, { label: string; icon: React.ElementType; grad
 };
 
 export const CustomNode = memo(({ id, data, selected }: NodeProps) => {
-  const nodeData = data as unknown as CustomNodeData;
+  const nodeData = data as unknown as CustomNodeData & { errorMessage?: string };
   const nodeType = (nodeData.nodeType || 'llm') as NodeType;
   const meta = NODE_META[nodeType] || NODE_META.llm;
   const Icon = meta.icon;
 
+  const isExecuting = Boolean(nodeData.isExecuting);
+  const isCompleted = Boolean(nodeData.isCompleted);
+  const hasError = Boolean(nodeData.hasError);
+
+  // Dynamic Ring & Border State Calculation
+  let ringClasses = '';
+  if (hasError) {
+    ringClasses = 'ring-4 ring-rose-500 ring-offset-2 ring-offset-slate-950 border-rose-500 shadow-rose-500/40';
+  } else if (isExecuting) {
+    ringClasses = 'ring-4 ring-cyan-400 ring-offset-2 ring-offset-slate-950 border-cyan-400 animate-pulse shadow-cyan-500/40';
+  } else if (isCompleted) {
+    ringClasses = 'ring-2 ring-emerald-500/80 border-emerald-500/70 shadow-emerald-500/20';
+  } else if (selected) {
+    ringClasses = 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950 scale-[1.02]';
+  }
+
   return (
     <div
-      className={`relative min-w-[240px] rounded-xl border bg-gradient-to-br ${meta.gradient} p-4 shadow-xl backdrop-blur-md transition-all duration-200 ${
+      className={`relative min-w-[240px] max-w-[280px] rounded-xl border bg-gradient-to-br ${meta.gradient} p-4 shadow-xl backdrop-blur-md transition-all duration-300 ${
         meta.border
-      } ${selected ? 'ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950 scale-[1.02]' : 'hover:border-slate-400/40'}`}
+      } ${ringClasses}`}
     >
       {/* Target Handle (Input) */}
       <Handle
@@ -54,6 +70,25 @@ export const CustomNode = memo(({ id, data, selected }: NodeProps) => {
         position={Position.Top}
         className="!h-3 !w-3 !bg-slate-400 hover:!bg-cyan-400 !border-2 !border-slate-900 transition-all"
       />
+
+      {/* Execution Status Badges */}
+      {isExecuting && (
+        <div className="absolute -top-3 right-3 flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/40 animate-bounce">
+          <RefreshCw className="w-3 h-3 animate-spin" /> RUNNING
+        </div>
+      )}
+
+      {hasError && (
+        <div className="absolute -top-3 right-3 flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500 text-white shadow-md shadow-rose-500/40">
+          <AlertTriangle className="w-3 h-3" /> FAILED
+        </div>
+      )}
+
+      {isCompleted && !isExecuting && !hasError && (
+        <div className="absolute -top-3 right-3 flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 backdrop-blur-md">
+          <CheckCircle2 className="w-3 h-3 text-emerald-400" /> DONE
+        </div>
+      )}
 
       {/* Node Header */}
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -102,6 +137,16 @@ export const CustomNode = memo(({ id, data, selected }: NodeProps) => {
           <div className="truncate text-slate-400">Prompt: <span className="text-rose-300">{String(nodeData.config?.prompt_message || 'Review')}</span></div>
         )}
       </div>
+
+      {/* Node Error Banner on Card */}
+      {hasError && nodeData.errorMessage && (
+        <div className="mt-3 p-2 rounded-lg bg-rose-500/20 border border-rose-500/40 text-[11px] font-mono text-rose-300 break-words">
+          <div className="font-bold text-rose-400 flex items-center gap-1 mb-0.5">
+            <AlertTriangle className="w-3 h-3 shrink-0" /> Execution Failure:
+          </div>
+          {nodeData.errorMessage}
+        </div>
+      )}
 
       {/* Source Handle (Output) */}
       <Handle
